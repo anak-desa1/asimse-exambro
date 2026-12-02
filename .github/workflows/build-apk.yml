@@ -21,11 +21,19 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build APK dengan Gradle 8.7
+      - name: Terima Lisensi Android SDK
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Setup Gradle 8.7 & Wrapper
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-          arguments: assembleDebug
+
+      - name: Buat Gradle Wrapper & Build APK
+        run: |
+          gradle wrapper --gradle-version 8.7
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload File APK
         uses: actions/upload-artifact@v4
