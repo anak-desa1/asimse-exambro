@@ -5,20 +5,25 @@
     android:orientation="vertical"
     android:background="#0F172A">
 
+    <!-- Bilah Atas Mode Ujian (Muncul setelah Kode Sekolah valid) -->
     <LinearLayout
+        android:id="@+id/topBarUjian"
         android:layout_width="match_parent"
-        android:layout_height="50dp"
+        android:layout_height="52dp"
         android:background="#1E293B"
         android:gravity="center_vertical"
-        android:paddingHorizontal="14dp"
-        android:orientation="horizontal">
+        android:paddingHorizontal="12dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/tvHeaderTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/header_title"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="ASIMSE CBT"
             android:textColor="#F8FAFC"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -26,25 +31,95 @@
         <Button
             android:id="@+id/btnRefresh"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginEnd="8dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
             android:background="#2563EB"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="10dp"
             android:text="Refresh"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <Button
             android:id="@+id/btnKeluar"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="34dp"
             android:background="#DC2626"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="10dp"
             android:text="Keluar"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Layar Awal Input Kode Sekolah -->
+    <LinearLayout
+        android:id="@+id/layoutKodeSekolah"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp"
+        android:background="#F8FAFC">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ASIMSE ExamBro"
+            android:textColor="#0F172A"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="SISTEM ANAK DESA • CBT CLIENT"
+            android:textColor="#2563EB"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="20dp"
+            android:gravity="center"
+            android:text="Masukkan Kode Sekolah yang diberikan oleh Panitia Ujian untuk terhubung ke server sekolah Anda."
+            android:textColor="#475569"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/etKodeSekolah"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@android:drawable/edit_text"
+            android:gravity="center"
+            android:hint="Masukkan Kode Sekolah / Lisensi"
+            android:inputType="textCapCharacters"
+            android:paddingHorizontal="14dp"
+            android:textColor="#0F172A"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnMasukSekolah"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="14dp"
+            android:background="#2563EB"
+            android:text="Hubungkan ke Server Ujian"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <ProgressBar
+            android:id="@+id/pbLoadingSekolah"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginTop="16dp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ProgressBar
@@ -59,6 +134,7 @@
         android:id="@+id/webViewUjian"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:visibility="gone" />
 
 </LinearLayout>
