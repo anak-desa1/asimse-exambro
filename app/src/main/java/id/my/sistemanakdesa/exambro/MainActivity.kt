@@ -43,12 +43,14 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Kunci layar dari screenshot & screen recording
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        try {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } catch (_: Exception) {
+        }
 
         setContentView(R.layout.activity_main)
 
@@ -64,33 +66,35 @@ class MainActivity : AppCompatActivity() {
         val btnRefresh: Button = findViewById(R.id.btnRefresh)
         val btnKeluar: Button = findViewById(R.id.btnKeluar)
 
-        // Konfigurasi WebView & User-Agent
-        val uaToken = getString(R.string.user_agent_token)
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            userAgentString = "$userAgentString $uaToken"
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progressBarUjian.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-                progressBarUjian.progress = newProgress
+        try {
+            val uaToken = getString(R.string.user_agent_token)
+            webView.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                userAgentString = "$userAgentString $uaToken"
             }
-        }
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                val urlTujuan = request?.url.toString()
-                return activePortalUrl.isNotEmpty() && !urlTujuan.startsWith(activePortalUrl)
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progressBarUjian.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+                    progressBarUjian.progress = newProgress
+                }
             }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlTujuan = request?.url?.toString() ?: ""
+                    return activePortalUrl.isNotEmpty() && !urlTujuan.startsWith(activePortalUrl)
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal memuat komponen WebView: ${e.message}", Toast.LENGTH_LONG).show()
         }
 
-        // Cek apakah perangkat sudah pernah menyimpan Kode Sekolah sebelumnya
         val prefs = getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
         val savedUrl = prefs.getString("portal_url", "") ?: ""
         val savedNama = prefs.getString("nama_sekolah", "") ?: ""
@@ -164,7 +168,6 @@ class MainActivity : AppCompatActivity() {
                         val portalUrl = data.getString("portal_url")
                         val namaSekolah = data.optString("nama_sekolah", "ASIMSE CBT")
 
-                        // Simpan permanen agar siswa tidak perlu input ulang
                         getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                             .edit()
                             .putString("kode_sekolah", kodeSekolah)
@@ -184,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                     pbLoadingSekolah.visibility = View.GONE
                     Toast.makeText(
                         this,
-                        "Gagal terhubung ke server pusat. Periksa koneksi internet Anda.",
+                        "Gagal terhubung ke server pusat: ${e.localizedMessage}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -199,11 +202,6 @@ class MainActivity : AppCompatActivity() {
         layoutKodeSekolah.visibility = View.GONE
         topBarUjian.visibility = View.VISIBLE
         webView.visibility = View.VISIBLE
-
-        try {
-            startLockTask()
-        } catch (_: Exception) {
-        }
 
         webView.loadUrl(portalUrl)
     }
@@ -220,7 +218,6 @@ class MainActivity : AppCompatActivity() {
             .setView(inputPin)
             .setPositiveButton("Tutup Aplikasi") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
-                    try { stopLockTask() } catch (_: Exception) {}
                     finishAffinity()
                 } else {
                     Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
@@ -228,7 +225,6 @@ class MainActivity : AppCompatActivity() {
             }
             .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
-                    try { stopLockTask() } catch (_: Exception) {}
                     getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                         .edit().clear().apply()
                     webView.visibility = View.GONE
