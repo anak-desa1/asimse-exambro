@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">ASIMSE ExamBro</string>
+    <string name="header_title">ASIMSE CBT • MODE UJIAN AMAN</string>
+    <string name="portal_url">https://sistemanakdesa.my.id</string>
+    <string name="pin_keluar">123456</string>
+    <string name="user_agent_token">ASIMSE-EXAMBRO-2026</string>
+</resources>
