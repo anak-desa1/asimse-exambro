@@ -704,66 +704,79 @@ class MainActivity : AppCompatActivity() {
     private fun cekPinValid(input: String): Boolean {
         val pinCadangan = getString(R.string.pin_keluar)
         return if (dynamicPinProktor.isNotEmpty()) {
-            input == dynamicPinProktor || input == pinCadangan
+            // Wajib memakai PIN Proktor sesuai mapel aktif (123456 diblokir)
+            input == dynamicPinProktor
         } else {
+            // PIN cadangan hanya berlaku sebelum siswa masuk ke halaman ujian
             input == pinCadangan
         }
     }
 
-    private fun tampilkanDialogKeluar() {
-        val inputPin = EditText(this).apply {
-            hint = "Masukkan PIN Keluar Proktor"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+
+        private fun tampilkanDialogKeluar() {
+        // Pastikan membaca PIN terbaru dari halaman web sebelum menampilkan dialog
+        webView.evaluateJavascript("(function(){ return window.PIN_PROKTOR_CBT || ''; })();") { rawPin ->
+            val cleanPin = rawPin?.replace("\"", "")?.trim() ?: ""
+            if (cleanPin.isNotEmpty() && cleanPin != "null") {
+                dynamicPinProktor = cleanPin
+            }
+
+            val inputPin = EditText(this).apply {
+                hint = "Masukkan PIN Keluar Proktor"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            }
+
+            AlertDialog.Builder(this)
+                .setTitle("Keluar / Ganti Sekolah")
+                .setMessage("Masukkan PIN Proktor Mapel Aktif:")
+                .setView(inputPin)
+                .setPositiveButton("Tutup Aplikasi") { _, _ ->
+                    if (cekPinValid(inputPin.text.toString().trim())) {
+                        sedangKeluarResmi = true
+                        lockHandler.removeCallbacksAndMessages(null)
+                        lisensiHandler.removeCallbacksAndMessages(null)
+                        try {
+                            stopLockTask()
+                        } catch (e: Exception) {
+                        }
+                        finishAffinity()
+                    } else {
+                        Toast.makeText(this, "PIN Proktor salah! Lihat PIN di Dashboard Proktor.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
+                    if (cekPinValid(inputPin.text.toString().trim())) {
+                        sedangKeluarResmi = true
+                        activePortalUrl = ""
+                        activeKodeSekolah = ""
+                        dynamicPinProktor = ""
+                        lockHandler.removeCallbacksAndMessages(null)
+                        lisensiHandler.removeCallbacksAndMessages(null)
+                        try {
+                            stopLockTask()
+                        } catch (e: Exception) {
+                        }
+                        getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
+                            .edit().clear().apply()
+
+                        ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
+                        ivLogoLanding.setImageResource(android.R.drawable.ic_lock_lock)
+                        tvTitle.text = "ASIMSE ExamBro"
+                        tvPeringatanLisensi.visibility = View.GONE
+                        etKodeSekolah.setText("")
+
+                        webView.loadUrl("about:blank")
+                        webView.visibility = View.GONE
+                        topBarUjian.visibility = View.GONE
+                        layoutKodeSekolah.visibility = View.VISIBLE
+                    } else {
+                        Toast.makeText(this, "PIN Proktor salah! Lihat PIN di Dashboard Proktor.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Batal", null)
+                .show()
         }
-
-        AlertDialog.Builder(this)
-            .setTitle("Keluar / Ganti Sekolah")
-            .setMessage("Masukkan PIN Proktor Mapel Aktif:")
-            .setView(inputPin)
-            .setPositiveButton("Tutup Aplikasi") { _, _ ->
-                if (cekPinValid(inputPin.text.toString().trim())) {
-                    sedangKeluarResmi = true
-                    lockHandler.removeCallbacksAndMessages(null)
-                    lisensiHandler.removeCallbacksAndMessages(null)
-                    try {
-                        stopLockTask()
-                    } catch (e: Exception) {
-                    }
-                    finishAffinity()
-                } else {
-                    Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
-                if (cekPinValid(inputPin.text.toString().trim())) {
-                    sedangKeluarResmi = true
-                    activePortalUrl = ""
-                    activeKodeSekolah = ""
-                    dynamicPinProktor = ""
-                    lockHandler.removeCallbacksAndMessages(null)
-                    lisensiHandler.removeCallbacksAndMessages(null)
-                    try {
-                        stopLockTask()
-                    } catch (e: Exception) {
-                    }
-                    getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
-                        .edit().clear().apply()
-
-                    ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
-                    ivLogoLanding.setImageResource(android.R.drawable.ic_lock_lock)
-                    tvTitle.text = "ASIMSE ExamBro"
-                    tvPeringatanLisensi.visibility = View.GONE
-                    etKodeSekolah.setText("")
-
-                    webView.loadUrl("about:blank")
-                    webView.visibility = View.GONE
-                    topBarUjian.visibility = View.GONE
-                    layoutKodeSekolah.visibility = View.VISIBLE
-                } else {
-                    Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Batal", null)
-            .show()
     }
+
+
 }
