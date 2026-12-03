@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">ASIMSE ExamBro</string>
-    <string name="api_cek_sekolah">https://sistemanakdesa.my.id</string>
+    <string name="api_cek_sekolah">https://sistemanakdesa.my.id/api/lisensi/cek-sekolah</string>
     <string name="pin_keluar">123456</string>
     <string name="user_agent_token">ASIMSE-EXAMBRO-2026</string>
 </resources>
