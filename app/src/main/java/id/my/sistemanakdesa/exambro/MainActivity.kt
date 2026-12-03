@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private var activePortalUrl: String = ""
     private var activeKodeSekolah: String = ""
+    private var dynamicPinProktor: String = ""
     private var sedangKeluarResmi = false
     private val lockHandler = Handler(Looper.getMainLooper())
     private val lisensiHandler = Handler(Looper.getMainLooper())
@@ -328,6 +329,16 @@ class MainActivity : AppCompatActivity() {
 
                 return false
             }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.evaluateJavascript("(function(){ return window.PIN_PROKTOR_CBT || ''; })();") { rawPin ->
+                    val cleanPin = rawPin?.replace("\"", "")?.trim() ?: ""
+                    if (cleanPin.isNotEmpty() && cleanPin != "null") {
+                        dynamicPinProktor = cleanPin
+                    }
+                }
+            }
         }
 
         val prefs = getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
@@ -368,7 +379,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
     }
-
     private fun muatLogoSekolah(logoUrlRaw: String) {
         if (logoUrlRaw.isBlank() || logoUrlRaw == "null") {
             ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
@@ -405,9 +415,11 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
+
     private fun hentikanUjianKarenaLisensi(pesan: String) {
         activePortalUrl = ""
         activeKodeSekolah = ""
+        dynamicPinProktor = ""
         lockHandler.removeCallbacksAndMessages(null)
         lisensiHandler.removeCallbacksAndMessages(null)
         try {
@@ -442,7 +454,7 @@ class MainActivity : AppCompatActivity() {
             tvPeringatanLisensi.visibility = View.GONE
         }
 
-        val baseEndpoint = "https://sistemanakdesa.my.id/api/lisensi/cek-sekolah"
+        val baseEndpoint = "https://sistemanakdesa.my.idapi/lisensi/cek-sekolah"
         val fullUrl = "$baseEndpoint?kode_sekolah=" + URLEncoder.encode(kodeSekolah, "UTF-8")
 
         val apiWebView = WebView(this).apply {
@@ -615,7 +627,6 @@ class MainActivity : AppCompatActivity() {
         paksaKunciLayar()
         mulaiPemantauanLisensiBerkala()
     }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
@@ -679,6 +690,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun cekPinValid(input: String): Boolean {
+        val pinCadangan = getString(R.string.pin_keluar)
+        return if (dynamicPinProktor.isNotEmpty()) {
+            input == dynamicPinProktor || input == pinCadangan
+        } else {
+            input == pinCadangan
+        }
+    }
+
     private fun tampilkanDialogKeluar() {
         val inputPin = EditText(this).apply {
             hint = "Masukkan PIN Keluar Proktor"
@@ -687,10 +707,10 @@ class MainActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Keluar / Ganti Sekolah")
-            .setMessage("Masukkan PIN Proktor:")
+            .setMessage("Masukkan PIN Proktor Mapel Aktif:")
             .setView(inputPin)
             .setPositiveButton("Tutup Aplikasi") { _, _ ->
-                if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
+                if (cekPinValid(inputPin.text.toString().trim())) {
                     sedangKeluarResmi = true
                     lockHandler.removeCallbacksAndMessages(null)
                     lisensiHandler.removeCallbacksAndMessages(null)
@@ -704,10 +724,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
-                if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
+                if (cekPinValid(inputPin.text.toString().trim())) {
                     sedangKeluarResmi = true
                     activePortalUrl = ""
                     activeKodeSekolah = ""
+                    dynamicPinProktor = ""
                     lockHandler.removeCallbacksAndMessages(null)
                     lisensiHandler.removeCallbacksAndMessages(null)
                     try {
