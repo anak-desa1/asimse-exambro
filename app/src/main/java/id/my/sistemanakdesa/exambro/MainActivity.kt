@@ -1,13 +1,19 @@
 package id.my.sistemanakdesa.exambro
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
@@ -17,12 +23,15 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -30,12 +39,17 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var topBarUjian: LinearLayout
     private lateinit var layoutKodeSekolah: LinearLayout
+    private lateinit var ivLogoHeader: ImageView
+    private lateinit var ivLogoLanding: ImageView
+    private lateinit var tvTitle: TextView
     private lateinit var tvHeaderTitle: TextView
     private lateinit var etKodeSekolah: EditText
     private lateinit var btnMasukSekolah: Button
@@ -45,6 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private var activePortalUrl: String = ""
     private var sedangKeluarResmi = false
+    private val lockHandler = Handler(Looper.getMainLooper())
 
     private fun dp(value: Int): Int {
         return TypedValue.applyDimension(
@@ -54,10 +69,11 @@ class MainActivity : AppCompatActivity() {
         ).toInt()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         try {
             window.setFlags(
                 WindowManager.LayoutParams.FLAG_SECURE,
@@ -86,6 +102,14 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(52)
             )
+        }
+
+        ivLogoHeader = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                rightMargin = dp(8)
+            }
         }
 
         tvHeaderTitle = TextView(this).apply {
@@ -121,6 +145,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        topBarUjian.addView(ivLogoHeader)
         topBarUjian.addView(tvHeaderTitle)
         topBarUjian.addView(btnRefresh)
         topBarUjian.addView(btnKeluar)
@@ -136,10 +161,18 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val tvTitle = TextView(this).apply {
+        ivLogoLanding = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                bottomMargin = dp(12)
+            }
+        }
+
+        tvTitle = TextView(this).apply {
             text = "ASIMSE ExamBro"
             setTextColor(Color.parseColor("#0F172A"))
-            textSize = 24f
+            textSize = 22f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
@@ -194,6 +227,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { topMargin = dp(16) }
         }
 
+        layoutKodeSekolah.addView(ivLogoLanding)
         layoutKodeSekolah.addView(tvTitle)
         layoutKodeSekolah.addView(tvSubTitle)
         layoutKodeSekolah.addView(tvDesc)
@@ -226,10 +260,19 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(rootLayout)
         val uaToken = getString(R.string.user_agent_token)
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
             userAgentString = "$userAgentString $uaToken"
         }
 
@@ -245,8 +288,28 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val urlTujuan = request?.url?.toString() ?: ""
-                return activePortalUrl.isNotEmpty() && !urlTujuan.startsWith(activePortalUrl)
+                val urlTujuan = request?.url ?: return true
+                val scheme = urlTujuan.scheme?.lowercase() ?: ""
+                val hostTujuan = urlTujuan.host?.lowercase() ?: ""
+                val hostResmi = try {
+                    Uri.parse(activePortalUrl).host?.lowercase() ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
+
+                if (hostResmi.isEmpty() ||
+                    hostTujuan != hostResmi ||
+                    (scheme != "http" && scheme != "https")
+                ) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Akses diblokir! Dilarang membuka situs di luar server ujian.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return true
+                }
+
+                return false
             }
         }
 
@@ -254,13 +317,14 @@ class MainActivity : AppCompatActivity() {
         val savedUrl = prefs.getString("portal_url", "") ?: ""
         val savedNama = prefs.getString("nama_sekolah", "") ?: ""
         val savedKode = prefs.getString("kode_sekolah", "") ?: ""
+        val savedLogo = prefs.getString("logo_sekolah", "") ?: ""
 
         if (savedKode.isNotEmpty()) {
             etKodeSekolah.setText(savedKode)
         }
 
         if (savedUrl.isNotEmpty()) {
-            mulaiModeUjian(savedUrl, savedNama)
+            mulaiModeUjian(savedUrl, savedNama, savedLogo)
         }
 
         btnMasukSekolah.setOnClickListener {
@@ -277,10 +341,10 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.visibility == View.VISIBLE) {
+                if (activePortalUrl.isNotEmpty()) {
                     Toast.makeText(
                         this@MainActivity,
-                        "Gunakan tombol Keluar di pojok kanan atas.",
+                        "Tombol kembali dinonaktifkan. Gunakan tombol Keluar di pojok kanan atas.",
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
@@ -288,6 +352,43 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun muatLogoSekolah(logoUrlRaw: String) {
+        if (logoUrlRaw.isBlank() || logoUrlRaw == "null") {
+            ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
+            ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
+            return
+        }
+
+        val finalLogoUrl = if (logoUrlRaw.startsWith("http://") || logoUrlRaw.startsWith("https://")) {
+            logoUrlRaw
+        } else {
+            "https://sistemanakdesa.my.id" + logoUrlRaw.trimStart('/')
+        }
+
+        Thread {
+            try {
+                val url = URL(finalLogoUrl)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                conn.doInput = true
+                conn.connect()
+
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    val bitmap = BitmapFactory.decodeStream(conn.inputStream)
+                    if (bitmap != null) {
+                        runOnUiThread {
+                            ivLogoHeader.setImageBitmap(bitmap)
+                            ivLogoLanding.setImageBitmap(bitmap)
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }.start()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -318,14 +419,22 @@ class MainActivity : AppCompatActivity() {
                             val portalUrl = data.getString("portal_url")
                             val namaSekolah = data.optString("nama_sekolah", "ASIMSE CBT")
 
+                            val logoUrl = when {
+                                data.has("logo_url") && !data.isNull("logo_url") -> data.optString("logo_url", "")
+                                data.has("logo_sekolah") && !data.isNull("logo_sekolah") -> data.optString("logo_sekolah", "")
+                                data.has("logo") && !data.isNull("logo") -> data.optString("logo", "")
+                                else -> ""
+                            }
+
                             getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                                 .edit()
                                 .putString("kode_sekolah", kodeSekolah)
                                 .putString("portal_url", portalUrl)
                                 .putString("nama_sekolah", namaSekolah)
+                                .putString("logo_sekolah", logoUrl)
                                 .apply()
 
-                            mulaiModeUjian(portalUrl, namaSekolah)
+                            mulaiModeUjian(portalUrl, namaSekolah, logoUrl)
                         } else {
                             val msg = json.optString("message", "Kode Sekolah tidak ditemukan.")
                             Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
@@ -344,7 +453,6 @@ class MainActivity : AppCompatActivity() {
 
         apiWebView.loadUrl(fullUrl)
     }
-
     private fun aktifkanLayarPenuh() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -368,37 +476,99 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun mulaiModeUjian(portalUrl: String, namaSekolah: String) {
+    private fun isLayarTerkunci(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        } else {
+            @Suppress("DEPRECATION")
+            am.isInLockTaskMode
+        }
+    }
+
+    private fun paksaKunciLayar() {
+        lockHandler.removeCallbacksAndMessages(null)
+        if (sedangKeluarResmi || activePortalUrl.isEmpty()) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) {
+            webView.visibility = View.INVISIBLE
+            bunyikanPeringatan()
+            Toast.makeText(
+                this,
+                "PERINGATAN: Matikan mode Layar Terpisah (Split Screen)!",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        if (!isLayarTerkunci()) {
+            webView.visibility = View.INVISIBLE
+            try {
+                startLockTask()
+            } catch (_: Exception) {
+            }
+
+            lockHandler.postDelayed({
+                if (!sedangKeluarResmi && activePortalUrl.isNotEmpty()) {
+                    if (!isLayarTerkunci()) {
+                        Toast.makeText(
+                            this,
+                            "WAJIB pilih 'Ya / Sematkan' pada layar untuk membuka soal ujian!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        paksaKunciLayar()
+                    } else {
+                        webView.visibility = View.VISIBLE
+                    }
+                }
+            }, 1500)
+        } else {
+            webView.visibility = View.VISIBLE
+        }
+    }
+
+    private fun mulaiModeUjian(portalUrl: String, namaSekolah: String, logoUrl: String = "") {
         activePortalUrl = portalUrl
         sedangKeluarResmi = false
         tvHeaderTitle.text = "$namaSekolah • CBT"
+        tvTitle.text = namaSekolah
+
+        muatLogoSekolah(logoUrl)
 
         layoutKodeSekolah.visibility = View.GONE
         topBarUjian.visibility = View.VISIBLE
-        webView.visibility = View.VISIBLE
+        webView.visibility = View.INVISIBLE
 
         webView.setOnLongClickListener { true }
         webView.isLongClickable = false
+        webView.isHapticFeedbackEnabled = false
 
         aktifkanLayarPenuh()
-
-        try {
-            startLockTask()
-        } catch (_: Exception) {
-        }
-
         webView.loadUrl(portalUrl)
+        paksaKunciLayar()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
+            aktifkanLayarPenuh()
+            paksaKunciLayar()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && webView.visibility == View.VISIBLE) {
+        if (hasFocus && activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
             aktifkanLayarPenuh()
-        } else if (!hasFocus && webView.visibility == View.VISIBLE && !sedangKeluarResmi) {
+            paksaKunciLayar()
+        } else if (!hasFocus && activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
+            if (!isLayarTerkunci()) {
+                webView.visibility = View.INVISIBLE
+            }
             bunyikanPeringatan()
             Toast.makeText(
                 this,
-                "PERINGATAN: Dilarang membuka notifikasi atau fitur lain saat ujian!",
+                "PERINGATAN: Dilarang membuka notifikasi atau aplikasi lain saat ujian!",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -406,7 +576,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (webView.visibility == View.VISIBLE && !sedangKeluarResmi) {
+        if (activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
+            webView.visibility = View.INVISIBLE
             bunyikanPeringatan()
         }
     }
@@ -435,11 +606,12 @@ class MainActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Keluar / Ganti Sekolah")
-            .setMessage("Masukkan PIN Proktor (123456):")
+            .setMessage("Masukkan PIN Proktor:")
             .setView(inputPin)
             .setPositiveButton("Tutup Aplikasi") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
                     sedangKeluarResmi = true
+                    lockHandler.removeCallbacksAndMessages(null)
                     try { stopLockTask() } catch (_: Exception) {}
                     finishAffinity()
                 } else {
@@ -449,9 +621,18 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
                     sedangKeluarResmi = true
+                    activePortalUrl = ""
+                    lockHandler.removeCallbacksAndMessages(null)
                     try { stopLockTask() } catch (_: Exception) {}
                     getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                         .edit().clear().apply()
+
+                    ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
+                    ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
+                    tvTitle.text = "ASIMSE ExamBro"
+                    etKodeSekolah.setText("")
+
+                    webView.loadUrl("about:blank")
                     webView.visibility = View.GONE
                     topBarUjian.visibility = View.GONE
                     layoutKodeSekolah.visibility = View.VISIBLE
