@@ -20,8 +20,6 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -80,7 +78,7 @@ class MainActivity : AppCompatActivity() {
                 WindowManager.LayoutParams.FLAG_SECURE
             )
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
         }
 
         val rootLayout = LinearLayout(this).apply {
@@ -149,7 +147,6 @@ class MainActivity : AppCompatActivity() {
         topBarUjian.addView(tvHeaderTitle)
         topBarUjian.addView(btnRefresh)
         topBarUjian.addView(btnKeluar)
-
         layoutKodeSekolah = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -293,7 +290,7 @@ class MainActivity : AppCompatActivity() {
                 val hostTujuan = urlTujuan.host?.lowercase() ?: ""
                 val hostResmi = try {
                     Uri.parse(activePortalUrl).host?.lowercase() ?: ""
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     ""
                 }
 
@@ -364,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         val finalLogoUrl = if (logoUrlRaw.startsWith("http://") || logoUrlRaw.startsWith("https://")) {
             logoUrlRaw
         } else {
-            "https://sistemanakdesa.my.id" + logoUrlRaw.trimStart('/')
+            "https://sistemanakdesa.my.id/" + logoUrlRaw.trimStart('/')
         }
 
         Thread {
@@ -386,261 +383,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 conn.disconnect()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
             }
         }.start()
     }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun verifikasiKodeSekolah(kodeSekolah: String) {
-        btnMasukSekolah.isEnabled = false
-        pbLoadingSekolah.visibility = View.VISIBLE
-
-        val baseEndpoint = "https://sistemanakdesa.my.id/api/lisensi/cek-sekolah"
-        val fullUrl = "$baseEndpoint?kode_sekolah=" + URLEncoder.encode(kodeSekolah, "UTF-8")
-
-        val apiWebView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-        }
-
-        apiWebView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                view?.evaluateJavascript("(function(){ return document.body.innerText; })();") { rawResult ->
-                    btnMasukSekolah.isEnabled = true
-                    pbLoadingSekolah.visibility = View.GONE
-
-                    try {
-                        val cleanJsonText = JSONObject("{\"res\":$rawResult}").getString("res").trim()
-                        val json = JSONObject(cleanJsonText)
-
-                        if (json.optBoolean("status", false)) {
-                            val data = json.getJSONObject("data")
-                            val portalUrl = data.getString("portal_url")
-                            val namaSekolah = data.optString("nama_sekolah", "ASIMSE CBT")
-
-                            val logoUrl = when {
-                                data.has("logo_url") && !data.isNull("logo_url") -> data.optString("logo_url", "")
-                                data.has("logo_sekolah") && !data.isNull("logo_sekolah") -> data.optString("logo_sekolah", "")
-                                data.has("logo") && !data.isNull("logo") -> data.optString("logo", "")
-                                else -> ""
-                            }
-
-                            getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
-                                .edit()
-                                .putString("kode_sekolah", kodeSekolah)
-                                .putString("portal_url", portalUrl)
-                                .putString("nama_sekolah", namaSekolah)
-                                .putString("logo_sekolah", logoUrl)
-                                .apply()
-
-                            mulaiModeUjian(portalUrl, namaSekolah, logoUrl)
-                        } else {
-                            val msg = json.optString("message", "Kode Sekolah tidak ditemukan.")
-                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                        }
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Respon server tidak valid. Pastikan koneksi internet stabil.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    apiWebView.destroy()
-                }
-            }
-        }
-
-        apiWebView.loadUrl(fullUrl)
-    }
-    private fun aktifkanLayarPenuh() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.insetsController?.let { controller ->
-                    controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                    controller.systemBarsBehavior =
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                window.decorView.systemUiVisibility = (
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                )
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun isLayarTerkunci(): Boolean {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-        } else {
-            @Suppress("DEPRECATION")
-            am.isInLockTaskMode
-        }
-    }
-
-    private fun paksaKunciLayar() {
-        lockHandler.removeCallbacksAndMessages(null)
-        if (sedangKeluarResmi || activePortalUrl.isEmpty()) return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) {
-            webView.visibility = View.INVISIBLE
-            bunyikanPeringatan()
-            Toast.makeText(
-                this,
-                "PERINGATAN: Matikan mode Layar Terpisah (Split Screen)!",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (!isLayarTerkunci()) {
-            webView.visibility = View.INVISIBLE
-            try {
-                startLockTask()
-            } catch (_: Exception) {
-            }
-
-            lockHandler.postDelayed({
-                if (!sedangKeluarResmi && activePortalUrl.isNotEmpty()) {
-                    if (!isLayarTerkunci()) {
-                        Toast.makeText(
-                            this,
-                            "WAJIB pilih 'Ya / Sematkan' pada layar untuk membuka soal ujian!",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        paksaKunciLayar()
-                    } else {
-                        webView.visibility = View.VISIBLE
-                    }
-                }
-            }, 1500)
-        } else {
-            webView.visibility = View.VISIBLE
-        }
-    }
-
-    private fun mulaiModeUjian(portalUrl: String, namaSekolah: String, logoUrl: String = "") {
-        activePortalUrl = portalUrl
-        sedangKeluarResmi = false
-        tvHeaderTitle.text = "$namaSekolah • CBT"
-        tvTitle.text = namaSekolah
-
-        muatLogoSekolah(logoUrl)
-
-        layoutKodeSekolah.visibility = View.GONE
-        topBarUjian.visibility = View.VISIBLE
-        webView.visibility = View.INVISIBLE
-
-        webView.setOnLongClickListener { true }
-        webView.isLongClickable = false
-        webView.isHapticFeedbackEnabled = false
-
-        aktifkanLayarPenuh()
-        webView.loadUrl(portalUrl)
-        paksaKunciLayar()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
-            aktifkanLayarPenuh()
-            paksaKunciLayar()
-        }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
-            aktifkanLayarPenuh()
-            paksaKunciLayar()
-        } else if (!hasFocus && activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
-            if (!isLayarTerkunci()) {
-                webView.visibility = View.INVISIBLE
-            }
-            bunyikanPeringatan()
-            Toast.makeText(
-                this,
-                "PERINGATAN: Dilarang membuka notifikasi atau aplikasi lain saat ujian!",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        if (activePortalUrl.isNotEmpty() && !sedangKeluarResmi) {
-            webView.visibility = View.INVISIBLE
-            bunyikanPeringatan()
-        }
-    }
-
-    private fun bunyikanPeringatan() {
-        try {
-            val notif = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            RingtoneManager.getRingtone(applicationContext, notif)?.play()
-
-            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(700, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(700)
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun tampilkanDialogKeluar() {
-        val inputPin = EditText(this).apply {
-            hint = "Masukkan PIN Keluar Proktor"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Keluar / Ganti Sekolah")
-            .setMessage("Masukkan PIN Proktor:")
-            .setView(inputPin)
-            .setPositiveButton("Tutup Aplikasi") { _, _ ->
-                if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
-                    sedangKeluarResmi = true
-                    lockHandler.removeCallbacksAndMessages(null)
-                    try { stopLockTask() } catch (_: Exception) {}
-                    finishAffinity()
-                } else {
-                    Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
-                if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
-                    sedangKeluarResmi = true
-                    activePortalUrl = ""
-                    lockHandler.removeCallbacksAndMessages(null)
-                    try { stopLockTask() } catch (_: Exception) {}
-                    getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
-                        .edit().clear().apply()
-
-                    ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
-                    ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
-                    tvTitle.text = "ASIMSE ExamBro"
-                    etKodeSekolah.setText("")
-
-                    webView.loadUrl("about:blank")
-                    webView.visibility = View.GONE
-                    topBarUjian.visibility = View.GONE
-                    layoutKodeSekolah.visibility = View.VISIBLE
-                } else {
-                    Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
-}
