@@ -288,7 +288,7 @@ class MainActivity : AppCompatActivity() {
         btnMasukSekolah.isEnabled = false
         pbLoadingSekolah.visibility = View.VISIBLE
 
-        val baseEndpoint = "https://sistemanakdesa.my.id"
+        val baseEndpoint = "https://sistemanakdesa.my.id/api/lisensi/cek-sekolah"
         val fullUrl = "$baseEndpoint?kode_sekolah=" + URLEncoder.encode(kodeSekolah, "UTF-8")
 
         val apiWebView = WebView(this).apply {
