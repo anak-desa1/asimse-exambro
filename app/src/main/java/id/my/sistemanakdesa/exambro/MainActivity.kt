@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         ivLogoHeader = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
+            setImageResource(android.R.drawable.ic_lock_lock)
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
                 rightMargin = dp(8)
@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         ivLogoLanding = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
+            setImageResource(android.R.drawable.ic_lock_lock)
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
                 bottomMargin = dp(12)
@@ -371,15 +371,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun muatLogoSekolah(logoUrlRaw: String) {
         if (logoUrlRaw.isBlank() || logoUrlRaw == "null") {
-            ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
-            ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
+            ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
+            ivLogoLanding.setImageResource(android.R.drawable.ic_lock_lock)
             return
         }
 
         val finalLogoUrl = if (logoUrlRaw.startsWith("http://") || logoUrlRaw.startsWith("https://")) {
             logoUrlRaw
         } else {
-            "https://sistemanakdesa.my.id" + logoUrlRaw.trimStart('/')
+            "https://sistemanakdesa.my.id/" + logoUrlRaw.trimStart('/')
         }
 
         Thread {
@@ -405,7 +405,6 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
-
     private fun hentikanUjianKarenaLisensi(pesan: String) {
         activePortalUrl = ""
         activeKodeSekolah = ""
@@ -423,8 +422,8 @@ class MainActivity : AppCompatActivity() {
             .remove("logo_sekolah")
             .apply()
 
-        ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
-        ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
+        ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
+        ivLogoLanding.setImageResource(android.R.drawable.ic_lock_lock)
         tvTitle.text = "ASIMSE ExamBro"
         tvPeringatanLisensi.text = pesan
         tvPeringatanLisensi.visibility = View.VISIBLE
@@ -443,7 +442,7 @@ class MainActivity : AppCompatActivity() {
             tvPeringatanLisensi.visibility = View.GONE
         }
 
-        val baseEndpoint = "https://sistemanakdesa.my.idapi/lisensi/cek-sekolah"
+        val baseEndpoint = "https://sistemanakdesa.my.id/api/lisensi/cek-sekolah"
         val fullUrl = "$baseEndpoint?kode_sekolah=" + URLEncoder.encode(kodeSekolah, "UTF-8")
 
         val apiWebView = WebView(this).apply {
@@ -504,6 +503,7 @@ class MainActivity : AppCompatActivity() {
 
         apiWebView.loadUrl(fullUrl)
     }
+
     private fun mulaiPemantauanLisensiBerkala() {
         lisensiHandler.removeCallbacksAndMessages(null)
         lisensiHandler.postDelayed(object : Runnable {
@@ -515,7 +515,6 @@ class MainActivity : AppCompatActivity() {
             }
         }, 300000)
     }
-
     private fun aktifkanLayarPenuh() {
         try {
             @Suppress("DEPRECATION")
@@ -718,8 +717,8 @@ class MainActivity : AppCompatActivity() {
                     getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                         .edit().clear().apply()
 
-                    ivLogoHeader.setImageResource(R.mipmap.ic_launcher)
-                    ivLogoLanding.setImageResource(R.mipmap.ic_launcher)
+                    ivLogoHeader.setImageResource(android.R.drawable.ic_lock_lock)
+                    ivLogoLanding.setImageResource(android.R.drawable.ic_lock_lock)
                     tvTitle.text = "ASIMSE ExamBro"
                     tvPeringatanLisensi.visibility = View.GONE
                     etKodeSekolah.setText("")
