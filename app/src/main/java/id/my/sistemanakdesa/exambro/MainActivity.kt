@@ -5,11 +5,17 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.RingtoneManager
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -38,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
 
     private var activePortalUrl: String = ""
+    private var sedangKeluarResmi = false
 
     private fun dp(value: Int): Int {
         return TypedValue.applyDimension(
@@ -338,15 +345,86 @@ class MainActivity : AppCompatActivity() {
         apiWebView.loadUrl(fullUrl)
     }
 
+    private fun aktifkanLayarPenuh() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    controller.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun mulaiModeUjian(portalUrl: String, namaSekolah: String) {
         activePortalUrl = portalUrl
+        sedangKeluarResmi = false
         tvHeaderTitle.text = "$namaSekolah • CBT"
 
         layoutKodeSekolah.visibility = View.GONE
         topBarUjian.visibility = View.VISIBLE
         webView.visibility = View.VISIBLE
 
+        webView.setOnLongClickListener { true }
+        webView.isLongClickable = false
+
+        aktifkanLayarPenuh()
+
+        try {
+            startLockTask()
+        } catch (_: Exception) {
+        }
+
         webView.loadUrl(portalUrl)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && webView.visibility == View.VISIBLE) {
+            aktifkanLayarPenuh()
+        } else if (!hasFocus && webView.visibility == View.VISIBLE && !sedangKeluarResmi) {
+            bunyikanPeringatan()
+            Toast.makeText(
+                this,
+                "PERINGATAN: Dilarang membuka notifikasi atau fitur lain saat ujian!",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (webView.visibility == View.VISIBLE && !sedangKeluarResmi) {
+            bunyikanPeringatan()
+        }
+    }
+
+    private fun bunyikanPeringatan() {
+        try {
+            val notif = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getRingtone(applicationContext, notif)?.play()
+
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(700, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(700)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun tampilkanDialogKeluar() {
@@ -361,6 +439,8 @@ class MainActivity : AppCompatActivity() {
             .setView(inputPin)
             .setPositiveButton("Tutup Aplikasi") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
+                    sedangKeluarResmi = true
+                    try { stopLockTask() } catch (_: Exception) {}
                     finishAffinity()
                 } else {
                     Toast.makeText(this, "PIN Proktor salah!", Toast.LENGTH_SHORT).show()
@@ -368,6 +448,8 @@ class MainActivity : AppCompatActivity() {
             }
             .setNeutralButton("Ganti Kode Sekolah") { _, _ ->
                 if (inputPin.text.toString() == getString(R.string.pin_keluar)) {
+                    sedangKeluarResmi = true
+                    try { stopLockTask() } catch (_: Exception) {}
                     getSharedPreferences("asimse_exambro_prefs", Context.MODE_PRIVATE)
                         .edit().clear().apply()
                     webView.visibility = View.GONE
