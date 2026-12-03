@@ -445,8 +445,6 @@ class MainActivity : AppCompatActivity() {
         topBarUjian.visibility = View.GONE
         layoutKodeSekolah.visibility = View.VISIBLE
     }
-
-    @SuppressLint("SetJavaScriptEnabled")
     private fun verifikasiKodeSekolah(kodeSekolah: String, isBackgroundCheck: Boolean = false) {
         if (!isBackgroundCheck) {
             btnMasukSekolah.isEnabled = false
@@ -454,26 +452,33 @@ class MainActivity : AppCompatActivity() {
             tvPeringatanLisensi.visibility = View.GONE
         }
 
-        val baseEndpoint = "https://sistemanakdesa.my.idapi/lisensi/cek-sekolah"
+        val baseEndpoint = "https://sistemanakdesa.my.id/api/lisensi/cek-sekolah"
         val fullUrl = "$baseEndpoint?kode_sekolah=" + URLEncoder.encode(kodeSekolah, "UTF-8")
 
-        val apiWebView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-        }
+        Thread {
+            try {
+                val url = URL(fullUrl)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("User-Agent", "ASIMSE-ExamBro-Android")
+                conn.connect()
 
-        apiWebView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                view?.evaluateJavascript("(function(){ return document.body.innerText; })();") { rawResult ->
+                val responseCode = conn.responseCode
+                val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+                val rawResponse = stream?.bufferedReader()?.use { it.readText() }?.trim() ?: ""
+                conn.disconnect()
+
+                runOnUiThread {
                     if (!isBackgroundCheck) {
                         btnMasukSekolah.isEnabled = true
                         pbLoadingSekolah.visibility = View.GONE
                     }
 
                     try {
-                        val cleanJsonText = JSONObject("{\"res\":$rawResult}").getString("res").trim()
-                        val json = JSONObject(cleanJsonText)
-
+                        val json = JSONObject(rawResponse)
                         if (json.optBoolean("status", false)) {
                             val data = json.getJSONObject("data")
                             val portalUrl = data.getString("portal_url")
@@ -504,16 +509,22 @@ class MainActivity : AppCompatActivity() {
                         }
                     } catch (e: Exception) {
                         if (!isBackgroundCheck) {
-                            tvPeringatanLisensi.text = "Gagal terhubung ke server lisensi. Pastikan koneksi internet aktif."
+                            tvPeringatanLisensi.text = "Format respon server tidak valid (HTTP $responseCode)."
                             tvPeringatanLisensi.visibility = View.VISIBLE
                         }
                     }
-                    apiWebView.destroy()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isBackgroundCheck) {
+                        btnMasukSekolah.isEnabled = true
+                        pbLoadingSekolah.visibility = View.GONE
+                        tvPeringatanLisensi.text = "Gagal terhubung ke server lisensi: ${e.localizedMessage ?: "Cek koneksi internet"}"
+                        tvPeringatanLisensi.visibility = View.VISIBLE
+                    }
                 }
             }
-        }
-
-        apiWebView.loadUrl(fullUrl)
+        }.start()
     }
 
     private fun mulaiPemantauanLisensiBerkala() {
